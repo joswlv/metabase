@@ -7,7 +7,7 @@
   "license": "private",
   "engines": {
     "node": ">=22",
-    "yarn": "^1.12.3"
+    "yarn": ">=4.0.0"
   },
   "dependencies": {
     "@codemirror/autocomplete": "^6.18.3",
@@ -302,6 +302,7 @@
     "mutationobserver-shim": "^0.3.7",
     "mysql2": "^3.9.8",
     "node-fetch": "2.6.7",
+    "node-gyp": "^11.5.0",
     "node-polyfill-webpack-plugin": "4.0.0",
     "null-loader": "^4.0.1",
     "open": "^10.1.0",
@@ -378,6 +379,11 @@
     "webpack-dev-middleware": "^5.3.4",
     "webpack-dev-server": "^5.2.1"
   },
+  "dependenciesMeta": {
+    "deasync": {
+      "built": false
+    }
+  },
   "scripts": {
     "mage": "./bin/mage",
     "build": "yarn build:cljs && yarn build:js",
@@ -453,7 +459,7 @@
     "lint-prettier": "yarn && yarn lint-prettier-pure",
     "lint-prettier-pure": "prettier --check '{frontend,enterprise/frontend,e2e}/**/*.{js,jsx,ts,tsx,css}'",
     "lint-yaml": "yamllint **/*.{yaml,yml} --ignore=node_modules/**/*.{yaml,yml}",
-    "postinstall": "yarn yarn-deduplicate --scopes @babel && patch-package",
+    "postinstall": "patch-package",
     "precommit": "lint-staged --shell",
     "preinstall": "echo $npm_execpath | grep -q yarn || echo '\\033[0;33mSorry, npm is not supported. Please use Yarn (https://yarnpkg.com/).\\033[0m'",
     "prepare": "husky install",
