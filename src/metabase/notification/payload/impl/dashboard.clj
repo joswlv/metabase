@@ -31,18 +31,19 @@
     (let [dashboard-id (:dashboard_id dashboard_subscription)
           dashboard    (t2/hydrate (t2/select-one :model/Dashboard dashboard-id) :tabs)
           parameters   (parameters (:parameters dashboard_subscription) (:parameters dashboard))]
-      {:dashboard_parts        (cond->> (notification.execute/execute-dashboard dashboard-id creator_id parameters)
-                                 (:skip_if_empty dashboard_subscription)
-                                 (remove (fn [{part-type :type :as part}]
-                                           (and
-                                            (= part-type :card)
-                                            (zero? (get-in part [:result :row_count] 0))))))
-       :dashboard              dashboard
+      {:dashboard              dashboard
        :style                  {:color_text_dark   channel.render/color-text-dark
                                 :color_text_light  channel.render/color-text-light
                                 :color_text_medium channel.render/color-text-medium}
        :parameters             parameters
-       :dashboard_subscription dashboard_subscription})))
+       :dashboard_subscription dashboard_subscription
+       ;; Generate dashboard_parts for email channel (Slack will ignore these)
+       :dashboard_parts        (cond->> (notification.execute/execute-dashboard dashboard-id creator_id parameters)
+                                 (:skip_if_empty dashboard_subscription)
+                                 (remove (fn [{part-type :type :as part}]
+                                           (and
+                                            (= part-type :card)
+                                            (zero? (get-in part [:result :row_count] 0))))))})))
 
 (mu/defmethod notification.payload/skip-reason :notification/dashboard
   [{:keys [payload] :as _noti-payload}]

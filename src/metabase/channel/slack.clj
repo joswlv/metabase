@@ -109,7 +109,7 @@
 (def ^:private max-list-results
   "Absolute maximum number of results to fetch from Slack API list endpoints. To prevent unbounded pagination of
   results. Don't set this too low -- some orgs have many thousands of channels (see #12978)"
-  10000)
+  99999999)
 
 (defn- paged-list-request
   "Make a GET request to a Slack API list `endpoint`, returning a sequence of objects returned by the top level
@@ -267,11 +267,15 @@
 
 (defn complete!
   "Completes the file upload to a Slack channel by calling the `files.completeUploadExternal` endpoint, and polls the
-   same endpoint until the file is uploaded to the channel. Returns the URL of the uploaded file."
-  [& {:keys [file-id filename]}]
-  (let [complete! (fn []
-                    (POST "files.completeUploadExternal"
-                      {:query-params {:files (json/encode [{:id file-id, :title filename}])}}))
+   same endpoint until the file is uploaded to the channel. Returns the URL of the uploaded file.
+   If channel-id and title provided, shares the file to that channel with the given title."
+  [& {:keys [file-id filename channel-id title]}]
+  (let [query-params (cond-> {:files (json/encode [{:id file-id, :title (or title filename)}])}
+                       channel-id (assoc :channel_id channel-id))
+        _ (log/infof "📤 Completing file upload - file_id: %s, channel_id: %s, title: %s, query-params: %s"
+                     file-id channel-id (or title filename) (pr-str query-params))
+        complete! (fn []
+                    (POST "files.completeUploadExternal" {:query-params query-params}))
         complete-response
         (try
           (complete!)
@@ -301,22 +305,41 @@
 
 (mu/defn upload-file!
   "Calls Slack API `files.getUploadURLExternal` and `files.completeUploadExternal` endpoints to upload a file and returns
-   the URL of the uploaded file."
-  [file       :- NonEmptyByteArray
-   filename   :- ms/NonBlankString]
-  {:pre [(slack-configured?)]}
-  ;; TODO: we could make uploading files a lot faster by uploading the files in parallel.
-  ;; Steps 1 and 2 can be done for all files in parallel, and step 3 can be done once at the end.
-  (let [;; Step 1: Get the upload URL using files.getUploadURLExternal
-        {:keys [upload_url file_id]} (get-upload-url! filename file)
-        ;; Step 2: Upload the file to the obtained upload URL
-        _ (upload-file-to-url! upload_url file)
-        ;; Step 3: Complete the upload using files.completeUploadExternal
-        file-url (complete! {:file-id    file_id
-                             :filename   filename})]
-    (u/prog1 {:url file-url
-              :id file_id}
-      (log/debug "Uploaded image" (:url <>)))))
+   the URL and ID of the uploaded file. If channel-ids and title provided, shares the file to those channels with the given title."
+  ([file     :- NonEmptyByteArray
+    filename :- ms/NonBlankString]
+   (upload-file! file filename nil nil))
+  ([file        :- NonEmptyByteArray
+    filename    :- ms/NonBlankString
+    channel-ids :- [:maybe ms/NonBlankString]
+    title       :- [:maybe ms/NonBlankString]]
+   {:pre [(slack-configured?)]}
+   (let [;; Step 1: Get the upload URL using files.getUploadURLExternal
+         {:keys [upload_url file_id]} (get-upload-url! filename file)
+         ;; Step 2: Upload the file to the obtained upload URL
+         _ (upload-file-to-url! upload_url file)]
+
+     (if channel-ids
+       ;; Step 3a: Complete and share to each channel individually
+       (let [channels (str/split channel-ids #",")]
+         (log/infof "🔀 Sharing file to %d channels: %s" (count channels) channel-ids)
+         (doseq [channel-id channels]
+           (let [trimmed-id (str/trim channel-id)]
+             (log/infof "📨 Sharing to individual channel: '%s' (trimmed: '%s')" channel-id trimmed-id)
+             (complete! {:file-id    file_id
+                         :filename   filename
+                         :channel-id trimmed-id
+                         :title      title})))
+         (u/prog1 {:url nil  ; URL not needed when sharing to channels
+                   :id file_id}
+           (log/infof "✅ Successfully shared file to all channels: %s" channel-ids)))
+
+       ;; Step 3b: Complete without channel (workspace only)
+       (let [file-url (complete! {:file-id  file_id
+                                  :filename filename})]
+         (u/prog1 {:url file-url
+                   :id file_id}
+           (log/debug "Uploaded image" (:url <>))))))))
 
 (mu/defn post-chat-message!
   "Calls Slack API `chat.postMessage` endpoint and posts a message to a channel.

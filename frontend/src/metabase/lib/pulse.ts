@@ -300,6 +300,16 @@ export const formatChannelSchedule = ({
 
 export const formatChannelDetails = ({ channel_type, details }: Channel) => {
   if (channel_type === "slack" && details) {
+    // Try to parse channel as JSON
+    try {
+      const parsed = JSON.parse(details.channel);
+      if (parsed && typeof parsed === "object" && "channel" in parsed) {
+        // Format: {channel: "#name", channel_id: "C123"}
+        return `to ${parsed.channel}`;
+      }
+    } catch {
+      // Not JSON, use as-is (legacy format)
+    }
     return `to ${details.channel}`;
   }
 };

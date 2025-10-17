@@ -30,6 +30,7 @@
    [metabase.query-processor.middleware.permissions :as qp.perms]
    [metabase.util :as u]
    [metabase.util.i18n :refer [tru]]
+   [metabase.util.log :as log]
    [metabase.util.malli.schema :as ms]
    [toucan2.core :as t2])
   (:import
@@ -256,7 +257,7 @@
                  (not (get-in chan-types [:slack :configured]))
                  chan-types
 
-                 ;; if we have Slack enabled return cached channels and users
+                 ;; if we have Slack enabled return cached channels only (no users)
                  :else
                  (try
                    (future (channel.slack/refresh-channels-and-usernames-when-needed!))
@@ -264,7 +265,17 @@
                              [:slack :fields 0 :options]
                              (->> (channel.settings/slack-cached-channels-and-usernames)
                                   :channels
-                                  (map :display-name)
+                                  ;; Filter out users - keep only channels (type = "channel")
+                                  (filter #(= "channel" (:type %)))
+                                  ;; Return label/value pairs where value is JSON-encoded string with channel name and id
+                                  ;; Frontend stores this in details.channel, backend parses to get channel ID
+                                  (map (fn [channel]
+                                         (let [encoded-value (metabase.util.json/encode {:channel (:display-name channel)
+                                                                                         :channel_id (:id channel)})]
+                                           (log/infof "🔍 form_input option: label=%s, value=%s"
+                                                     (:display-name channel) encoded-value)
+                                           {:label (:display-name channel)
+                                            :value encoded-value})))
                                   distinct))
                    (catch Throwable e
                      (assoc-in chan-types [:slack :error] (.getMessage e)))))}))

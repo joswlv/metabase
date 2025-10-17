@@ -1,0 +1,1 @@
+SKIP_LICENSES=true INTERACTIVE=false MB_EDITION=oss ./bin/build.sh :version v0.56.10.1 && rm -f bin/docker/metabase.jar && cp target/uberjar/metabase.jar bin/docker && docker build -f bin/docker/Dockerfile --platform linux/amd64 -t seungwan2toss/metabase:v0.56.10-toss bin/docker && docker push seungwan2toss/metabase:v0.56.10-toss
